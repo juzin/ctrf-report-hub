@@ -1,0 +1,79 @@
+@inherits LayoutComponentBase
+
+<MudThemeProvider Theme="_theme" @bind-IsDarkMode="_dark" @ref="_themeProvider" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="0" Dense="true" Class="app-bar">
+        <MudLink Href="" Underline="Underline.None" Color="Color.Inherit" Class="brand">
+            <span class="brand-mark"></span> CTRF Report Hub
+        </MudLink>
+        <MudSpacer />
+        <MudButton Href="" Variant="Variant.Text" Color="Color.Inherit">Projects</MudButton>
+        <AuthorizeView Policy="@Policies.ReportsWrite">
+            <MudButton Href="upload" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.UploadFile">Upload</MudButton>
+        </AuthorizeView>
+        <MudButton Href="api/docs" Target="_blank" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.Api">API</MudButton>
+        <MudIconButton Icon="@(_dark ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
+                       Color="Color.Inherit" OnClick="() => _dark = !_dark" aria-label="Toggle dark mode" />
+        <AuthorizeView>
+            <MudTooltip Text="@($"Signed in as {context.User.Identity?.Name} (no login configured)")">
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Inherit" Icon="@Icons.Material.Filled.Person">
+                    @context.User.Identity?.Name
+                </MudChip>
+            </MudTooltip>
+        </AuthorizeView>
+    </MudAppBar>
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.ExtraExtraLarge" Class="py-6 px-4 px-md-8">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _dark;
+    private MudThemeProvider? _themeProvider;
+
+    private readonly MudTheme _theme = new()
+    {
+        PaletteLight = new PaletteLight
+        {
+            Primary = "#1f4fd1",
+            Secondary = "#6b7280",
+            AppbarBackground = "#111827",
+            AppbarText = "#f9fafb",
+            Background = "#f6f7f9",
+            Success = "#15803d",
+            Error = "#c81e1e",
+            Warning = "#b45309",
+            Info = "#2563eb",
+        },
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#7aa2ff",
+            AppbarBackground = "#0b0f17",
+            Background = "#11151c",
+            Surface = "#171c25",
+            Success = "#4ade80",
+            Error = "#f87171",
+            Warning = "#fbbf24",
+        },
+        Typography = new Typography
+        {
+            Default = new DefaultTypography { FontFamily = ["Inter", "system-ui", "sans-serif"] },
+        },
+        LayoutProperties = new LayoutProperties { DefaultBorderRadius = "6px" },
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && _themeProvider is not null)
+        {
+            _dark = await _themeProvider.GetSystemDarkModeAsync();
+            StateHasChanged();
+        }
+    }
+}

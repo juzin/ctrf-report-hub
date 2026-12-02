@@ -1,0 +1,111 @@
+@page "/"
+@attribute [Authorize(Policy = Policies.ReportsRead)]
+@inject AppServices Services
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Projects · CTRF Report Hub</PageTitle>
+
+<div class="page-head">
+    <div>
+        <MudText Typo="Typo.h4" Class="title">Projects</MudText>
+        <MudText Typo="Typo.body2" Class="muted">Each project groups the test reports of one app or repository.</MudText>
+    </div>
+    <MudSpacer />
+    <AuthorizeView Policy="@Policies.ProjectsAdmin">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" OnClick="() => _showCreate = !_showCreate">New project</MudButton>
+    </AuthorizeView>
+    <AuthorizeView Policy="@Policies.ReportsWrite">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="upload" StartIcon="@Icons.Material.Filled.UploadFile">Upload report</MudButton>
+    </AuthorizeView>
+</div>
+
+@if (_showCreate)
+{
+    <MudPaper Class="pa-4 mb-4" Outlined="true">
+        <MudForm @ref="_form">
+            <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="3">
+                <MudTextField @bind-Value="_newSlug" Label="Slug" Required="true" Placeholder="web-app"
+                              HelperText="Used in URLs and the upload API" Validation="@(new Func<string, string?>(ValidateSlug))" Style="min-width:220px" />
+                <MudTextField @bind-Value="_newName" Label="Display name" Placeholder="Web app" Style="min-width:220px" />
+                <MudCheckBox @bind-Value="_newStrict" Label="Strict validation" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync">Create</MudButton>
+            </MudStack>
+        </MudForm>
+    </MudPaper>
+}
+
+@if (_projects is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_projects.Count == 0)
+{
+    <MudPaper Class="pa-6 empty" Outlined="true">
+        <MudText Typo="Typo.h6">No reports yet</MudText>
+        <MudText Class="mb-3">Upload a CTRF JSON file in the browser, or send one from CI. The project is created on the first upload.</MudText>
+        <pre class="code">curl -fsS -X POST "@(Nav.BaseUri)api/v1/projects/my-app/reports?label=nightly" \
+  -H "Content-Type: application/json" \
+  --data-binary @@ctrf/ctrf-report.json</pre>
+    </MudPaper>
+}
+else
+{
+    <div class="project-grid">
+        @foreach (var p in _projects)
+        {
+            <MudPaper Class="project-card" Outlined="true" @onclick="@(() => Nav.NavigateTo($"p/{p.Slug}"))">
+                <div class="row">
+                    <div>
+                        <MudText Typo="Typo.h6">@p.Name</MudText>
+                        <MudText Typo="Typo.caption" Class="mono muted">@p.Slug</MudText>
+                    </div>
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Class="muted">@p.ReportCount report@(p.ReportCount == 1 ? "" : "s")</MudText>
+                </div>
+                @if (p.LatestReport is { } latest)
+                {
+                    <MudText Typo="Typo.caption" Class="muted mt-3 d-block">
+                        Latest: @Format.Ago(latest.OccurredAt)@(latest.Branch is null ? "" : $" · {latest.Branch}") · @Format.PassRate(latest.Summary.Passed, latest.Summary.Tests) passed
+                    </MudText>
+                    <SummaryBar Summary="latest.Summary" />
+                    <SummaryCounts Summary="latest.Summary" />
+                }
+                else
+                {
+                    <MudText Typo="Typo.caption" Class="muted mt-3 d-block">No reports yet</MudText>
+                }
+            </MudPaper>
+        }
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ProjectDto>? _projects;
+    private bool _showCreate;
+    private MudForm? _form;
+    private string _newSlug = "";
+    private string? _newName;
+    private bool _newStrict;
+
+    protected override async Task OnInitializedAsync() =>
+        _projects = await Services.Run<ProjectService, IReadOnlyList<ProjectDto>>(s => s.ListAsync());
+
+    private static string? ValidateSlug(string slug) =>
+        ProjectService.IsValidSlug(slug?.Trim().ToLowerInvariant() ?? "") ? null : "Lowercase letters, digits, '.', '_' or '-'";
+
+    private async Task CreateAsync()
+    {
+        await _form!.ValidateAsync();
+        if (!_form.IsValid) return;
+        try
+        {
+            var p = await Services.Run<ProjectService, ProjectDto>(s => s.CreateAsync(_newSlug, _newName, _newStrict));
+            Nav.NavigateTo($"p/{p.Slug}");
+        }
+        catch (ServiceException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+}

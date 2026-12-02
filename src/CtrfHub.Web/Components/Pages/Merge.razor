@@ -1,0 +1,164 @@
+@page "/p/{Slug}/merge"
+@attribute [Authorize(Policy = Policies.ReportsWrite)]
+@inject AppServices Services
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Merge reports · CTRF Report Hub</PageTitle>
+
+<MudBreadcrumbs Items="_crumbs" Class="px-0 pt-0" />
+<div class="page-head">
+    <div>
+        <MudText Typo="Typo.h4" Class="title">Merge @_reports.Count reports</MudText>
+        <MudText Typo="Typo.body2" Class="muted">Creates a new CTRF report. The selected reports stay unchanged.</MudText>
+    </div>
+</div>
+
+@if (_reports.Count < 2)
+{
+    <MudAlert Severity="Severity.Info">Select at least two reports in the <MudLink Href="@($"p/{Slug}")">reports list</MudLink>, then choose Merge selected.</MudAlert>
+    return;
+}
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="6">
+        <MudPaper Outlined="true" Class="pa-4 mb-3">
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Inputs</MudText>
+            @foreach (var r in _reports)
+            {
+                <div class="merge-input">
+                    <div>
+                        <div class="cell-main">@(r.Name ?? r.ToolName)</div>
+                        <div class="cell-sub">@Format.Utc(r.OccurredAt)@(r.Branch is null ? "" : $" · {r.Branch}")@(r.RunId is null ? "" : $" · run {r.RunId}")</div>
+                    </div>
+                    <div style="min-width:180px"><SummaryBar Summary="r.Summary" /><SummaryCounts Summary="r.Summary" /></div>
+                </div>
+            }
+        </MudPaper>
+
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Strategy</MudText>
+            <MudRadioGroup T="MergeStrategy" Value="_strategy" ValueChanged="OnStrategy">
+                <MudRadio Value="MergeStrategy.Combine" Color="Color.Primary">
+                    <b>Combine</b> <span class="muted">for shards and parallel jobs: every test is kept</span>
+                </MudRadio>
+                <MudRadio Value="MergeStrategy.Rerun" Color="Color.Primary">
+                    <b>Rerun</b> <span class="muted">for reruns of failed tests: the latest result of each test wins</span>
+                </MudRadio>
+            </MudRadioGroup>
+            @if (_strategy == MergeStrategy.Combine)
+            {
+                <MudSwitch T="bool" Value="_dedupe" ValueChanged="OnDedupe" Color="Color.Primary"
+                           Label="Collapse tests that appear in several inputs (later run wins)" />
+            }
+            <MudTextField @bind-Value="_name" Label="Report name" Placeholder="e.g. Nightly e2e (all shards)" Variant="Variant.Outlined" Class="mt-3" />
+            <MudTextField @bind-Value="_labels" Label="Labels" Placeholder="merged" Variant="Variant.Outlined" Class="mt-3" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="CreateAsync" Disabled="_busy"
+                       StartIcon="@Icons.Material.Filled.CallMerge">Create merged report</MudButton>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="6">
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.subtitle2" Class="mb-2">Preview</MudText>
+            @if (_preview is null)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else
+            {
+                var p = _preview;
+                <SummaryBar Summary="p.Summary" Large="true" />
+                <SummaryCounts Summary="p.Summary" />
+                <dl class="kv mt-3">
+                    <dt>Tests</dt><dd>@p.Stats.InputTests in inputs → @p.Stats.OutputTests in result (@p.Stats.CollapsedExecutions collapsed into retries)</dd>
+                    <dt>Duration</dt><dd>@Format.Duration(p.Summary.Duration) wall clock</dd>
+                    <dt>Tool</dt><dd>@p.ToolName</dd>
+                    <dt>Run ID</dt><dd class="mono">@p.RunId</dd>
+                </dl>
+                @if (p.Conflicts.Count > 0)
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mt-3">Conflicting fields (left out of the merged report)</MudText>
+                    <MudSimpleTable Dense="true" Outlined="true" Elevation="0">
+                        <tbody>
+                            @foreach (var c in p.Conflicts)
+                            {
+                                <tr><td class="mono">@c.Field</td><td>@string.Join(" / ", c.Values)</td></tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+                @foreach (var w in p.Warnings)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@w</MudAlert>
+                }
+            }
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "ids")] public string? Ids { get; set; }
+
+    private List<ReportListItem> _reports = [];
+    private MergeStrategy _strategy = MergeStrategy.Combine;
+    private bool _dedupe, _busy;
+    private string? _name, _labels;
+    private MergePreview? _preview;
+    private List<BreadcrumbItem> _crumbs = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _crumbs = [new("Projects", ""), new(Slug, $"p/{Slug}"), new("Merge", null, disabled: true)];
+        var ids = (Ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Distinct().ToList();
+        _reports = [];
+        foreach (var id in ids)
+        {
+            var d = await Services.Run<ReportQueryService, ReportDetail?>(s => s.GetAsync(id));
+            if (d is not null && d.Report.ProjectSlug == Slug) _reports.Add(d.Report);
+        }
+
+        if (_reports.Count >= 2) await PreviewAsync();
+    }
+
+    private MergeRequest Request() => new(
+        _reports.Select(r => r.Id).ToList(), _strategy, _dedupe, _name,
+        (_labels ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+
+    private async Task PreviewAsync()
+    {
+        _preview = null;
+        try
+        {
+            _preview = (await Services.Run<MergeService, MergeOutcome>(s => s.MergeAsync(Slug, Request(), store: false))).Preview;
+        }
+        catch (ServiceException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private Task OnStrategy(MergeStrategy v) { _strategy = v; return PreviewAsync(); }
+    private Task OnDedupe(bool v) { _dedupe = v; return PreviewAsync(); }
+
+    private async Task CreateAsync()
+    {
+        _busy = true;
+        try
+        {
+            var outcome = await Services.Run<MergeService, MergeOutcome>(s => s.MergeAsync(Slug, Request(), store: true));
+            Snackbar.Add("Merged report created", Severity.Success);
+            Nav.NavigateTo($"p/{Slug}/r/{outcome.Report!.Id}");
+        }
+        catch (ServiceException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

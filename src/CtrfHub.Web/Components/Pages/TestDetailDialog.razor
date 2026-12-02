@@ -1,0 +1,161 @@
+@inject AppServices Services
+
+<MudDialog ContentClass="test-dialog">
+    <DialogContent>
+        @if (_test is null)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else
+        {
+            var t = _test.Test;
+            var c = _test.Ctrf;
+            <div class="mb-3">
+                <StatusChip Status="@t.Status" Flaky="t.Flaky" />
+                <span class="muted ml-2">@Format.Duration(t.Duration)</span>
+                @if (t.Retries > 0) { <span class="muted ml-2">· @t.Retries retr@(t.Retries == 1 ? "y" : "ies")</span> }
+                @if (Str(c, "rawStatus") is { } raw) { <span class="muted ml-2">· raw status <code>@raw</code></span> }
+            </div>
+            @if (t.Suite is { Length: > 0 })
+            {
+                <MudText Typo="Typo.body2" Class="muted">@string.Join(" › ", t.Suite)</MudText>
+            }
+            @if (t.FilePath is not null)
+            {
+                <MudText Typo="Typo.body2" Class="mono">@t.FilePath@(Str(c, "line") is { } line ? $":{line}" : "")</MudText>
+            }
+            <dl class="kv mt-2">
+                @if (t.TestId is not null) { <dt>testId</dt><dd class="mono">@t.TestId</dd> }
+                <dt>test key</dt><dd class="mono">@t.TestKey</dd>
+                @foreach (var key in new[] { "executionId", "attemptId", "type", "browser", "device", "threadId" })
+                {
+                    if (Str(c, key) is { } v) { <dt>@key</dt><dd class="mono">@v</dd> }
+                }
+            </dl>
+            @if (t.Tags is { Length: > 0 })
+            {
+                <div class="mb-2">@foreach (var tag in t.Tags) { <span class="tag">@tag</span> }</div>
+            }
+
+            @if (Str(c, "message") is { } message)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">Message</MudText>
+                <pre class="code msg">@message</pre>
+            }
+            @if (c.TryGetProperty("assertionFailures", out var af) && af.ValueKind == JsonValueKind.Array)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">Assertion failures</MudText>
+                @foreach (var a in af.EnumerateArray())
+                {
+                    <div class="assert">
+                        @if (Str(a, "message") is { } am) { <div>@am</div> }
+                        @if (Str(a, "expected") is { } ex) { <div><span class="muted">expected</span> <code>@ex</code></div> }
+                        @if (Str(a, "actual") is { } ac) { <div><span class="muted">actual</span> <code>@ac</code></div> }
+                    </div>
+                }
+            }
+            @if (Str(c, "trace") is { } trace)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">Trace</MudText>
+                <pre class="code">@trace</pre>
+            }
+            @if (Str(c, "snippet") is { } snippet)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">Snippet</MudText>
+                <pre class="code">@snippet</pre>
+            }
+            @if (Str(c, "ai") is { } ai)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">AI summary</MudText>
+                <MudText Typo="Typo.body2">@ai</MudText>
+            }
+            @foreach (var stream in new[] { "stdout", "stderr" })
+            {
+                if (c.TryGetProperty(stream, out var lines) && lines.ValueKind == JsonValueKind.Array && lines.GetArrayLength() > 0)
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mt-3">@stream</MudText>
+                    <pre class="code">@string.Join("\n", lines.EnumerateArray().Select(l => l.GetString()))</pre>
+                }
+            }
+            @if (c.TryGetProperty("steps", out var steps) && steps.ValueKind == JsonValueKind.Array)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">Steps</MudText>
+                <ol class="steps">
+                    @foreach (var st in steps.EnumerateArray())
+                    {
+                        <li><StatusChip Status="@(Str(st, "status") ?? "other")" /> @Str(st, "name")</li>
+                    }
+                </ol>
+            }
+            @if (c.TryGetProperty("retryAttempts", out var attempts) && attempts.ValueKind == JsonValueKind.Array)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">Earlier attempts</MudText>
+                <div class="attempts">
+                    @foreach (var at in attempts.EnumerateArray())
+                    {
+                        <div class="attempt">
+                            <span class="mono">#@Str(at, "attempt")</span>
+                            <StatusChip Status="@(Str(at, "status") ?? "other")" />
+                            @if (at.TryGetProperty("duration", out var d) && d.TryGetInt64(out var dms)) { <span class="muted">@Format.Duration(dms)</span> }
+                            @if (Str(at, "message") is { } am) { <div class="cell-msg">@am</div> }
+                        </div>
+                    }
+                    <div class="attempt final">
+                        <span class="mono">#@(t.Retries + 1)</span> <StatusChip Status="@t.Status" /> <span class="muted">final</span>
+                    </div>
+                </div>
+            }
+            @if (c.TryGetProperty("attachments", out var atts) && atts.ValueKind == JsonValueKind.Array)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">Attachments</MudText>
+                <ul class="links">
+                    @foreach (var a in atts.EnumerateArray())
+                    {
+                        var path = Str(a, "path") ?? "";
+                        <li>
+                            @if (path.StartsWith("http://") || path.StartsWith("https://"))
+                            {
+                                <MudLink Href="@path" Target="_blank">@Str(a, "name")</MudLink>
+                            }
+                            else
+                            {
+                                <span>@Str(a, "name")</span> <span class="mono small muted">@path</span>
+                            }
+                            <span class="muted small">@Str(a, "contentType")</span>
+                        </li>
+                    }
+                </ul>
+            }
+            @if (Str(c, "screenshot") is { Length: > 0 } shot)
+            {
+                <MudText Typo="Typo.subtitle2" Class="mt-3">Screenshot</MudText>
+                <img class="screenshot" src="@(shot.StartsWith("data:") ? shot : $"data:image/png;base64,{shot}")" alt="Screenshot" />
+            }
+
+            <MudExpansionPanels Class="mt-4" Elevation="0" Outlined="true">
+                <MudExpansionPanel Text="Raw CTRF test object">
+                    <pre class="code">@JsonSerializer.Serialize(c, new JsonSerializerOptions { WriteIndented = true })</pre>
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+        }
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance? Dialog { get; set; }
+    [Parameter] public Guid ReportId { get; set; }
+    [Parameter] public long TestId { get; set; }
+
+    private TestDetail? _test;
+
+    protected override async Task OnInitializedAsync() =>
+        _test = await Services.Run<ReportQueryService, TestDetail?>(s => s.GetTestAsync(ReportId, TestId));
+
+    private static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) ? v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString(),
+            JsonValueKind.Null or JsonValueKind.Undefined => null,
+            _ => v.GetRawText(),
+        } : null;
+}
