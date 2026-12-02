@@ -1,0 +1,69 @@
+@page "/p/{Slug}/settings"
+@attribute [Authorize(Policy = Policies.ProjectsAdmin)]
+@inject AppServices Services
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageTitle>Settings · CTRF Report Hub</PageTitle>
+
+<MudBreadcrumbs Items="_crumbs" Class="px-0 pt-0" />
+<MudText Typo="Typo.h4" Class="title mb-4">Project settings</MudText>
+
+@if (_project is null)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
+<MudPaper Outlined="true" Class="pa-4 mb-4" Style="max-width:720px">
+    <MudTextField @bind-Value="_name" Label="Display name" Variant="Variant.Outlined" Class="mb-3" />
+    <MudTextField Value="_project.Slug" Label="Slug" ReadOnly="true" Variant="Variant.Outlined" Class="mb-3" HelperText="Used in URLs and the upload API" />
+    <MudSwitch @bind-Value="_strict" Color="Color.Primary"
+               Label="Strict validation: reject uploads with any schema problem (default: accept and store warnings)" />
+    <MudNumericField @bind-Value="_retention" Label="Retention (days)" Min="0" Variant="Variant.Outlined" Class="mt-3"
+                     HelperText="Stored for a future cleanup job; 0 or empty keeps reports forever" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4" OnClick="SaveAsync">Save</MudButton>
+</MudPaper>
+
+<MudPaper Outlined="true" Class="pa-4" Style="max-width:720px">
+    <MudText Typo="Typo.subtitle2" Color="Color.Error">Danger zone</MudText>
+    <MudText Typo="Typo.body2" Class="mb-3">Deleting the project removes all of its reports and stored files.</MudText>
+    <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="DeleteAsync">Delete project</MudButton>
+</MudPaper>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+
+    private ProjectDto? _project;
+    private string? _name;
+    private bool _strict;
+    private int? _retention;
+    private List<BreadcrumbItem> _crumbs = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _project = await Services.Run<ProjectService, ProjectDto?>(s => s.GetAsync(Slug));
+        if (_project is null) { Nav.NavigateTo(""); return; }
+        _name = _project.Name;
+        _strict = _project.StrictValidation;
+        _retention = _project.RetentionDays;
+        _crumbs = [new("Projects", ""), new(_project.Name, $"p/{Slug}"), new("Settings", null, disabled: true)];
+    }
+
+    private async Task SaveAsync()
+    {
+        _project = await Services.Run<ProjectService, ProjectDto>(s => s.UpdateAsync(Slug, _name, _strict, _retention ?? 0));
+        Snackbar.Add("Saved", Severity.Success);
+    }
+
+    private async Task DeleteAsync()
+    {
+        var ok = await Dialogs.ShowMessageBoxAsync("Delete project?",
+            $"This permanently deletes {_project!.Name} and its {_project.ReportCount} reports.", yesText: "Delete project", cancelText: "Cancel");
+        if (ok != true) return;
+        await Services.Run<ProjectService>(s => s.DeleteAsync(Slug));
+        Snackbar.Add("Project deleted", Severity.Success);
+        Nav.NavigateTo("");
+    }
+}

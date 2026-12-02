@@ -1,0 +1,165 @@
+@page "/p/{Slug}"
+@attribute [Authorize(Policy = Policies.ReportsRead)]
+@inject AppServices Services
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+
+<PageTitle>@(_project?.Name ?? Slug) · CTRF Report Hub</PageTitle>
+
+@if (_notFound)
+{
+    <MudAlert Severity="Severity.Info">Project <b>@Slug</b> does not exist yet. It is created on the first upload.</MudAlert>
+    return;
+}
+
+<MudBreadcrumbs Items="_crumbs" Class="px-0 pt-0" />
+<div class="page-head">
+    <div>
+        <MudText Typo="Typo.h4" Class="title">@(_project?.Name ?? Slug)</MudText>
+        <MudText Typo="Typo.body2" Class="muted">@(_project?.ReportCount ?? 0) reports@(_project?.StrictValidation == true ? " · strict validation" : "")</MudText>
+    </div>
+    <MudSpacer />
+    <AuthorizeView Policy="@Policies.ReportsWrite">
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge" Disabled="@(_selected.Count < 2)"
+                   OnClick="MergeSelected">Merge selected (@_selected.Count)</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="@($"p/{Slug}/upload")" StartIcon="@Icons.Material.Filled.UploadFile">Upload</MudButton>
+    </AuthorizeView>
+    <AuthorizeView Policy="@Policies.ProjectsAdmin">
+        <MudIconButton Icon="@Icons.Material.Filled.Settings" Href="@($"p/{Slug}/settings")" aria-label="Project settings" />
+    </AuthorizeView>
+</div>
+
+<MudPaper Outlined="true" Class="pa-3 mb-3">
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="3" AlignItems="AlignItems.Center">
+        <MudTextField T="string" Value="_search" ValueChanged="OnSearch" Immediate="true" DebounceInterval="300"
+                      Placeholder="Search name, branch, commit, build" Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
+        <MudSelect T="string" Value="_branch" ValueChanged="OnBranch" Label="Branch" Clearable="true" Variant="Variant.Outlined"
+                   Margin="Margin.Dense" Style="min-width:180px">
+            @foreach (var b in _branches)
+            {
+                <MudSelectItem Value="b">@b</MudSelectItem>
+            }
+        </MudSelect>
+        <MudTextField T="string" Value="_label" ValueChanged="OnLabel" Immediate="true" DebounceInterval="300" Label="Label"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px" />
+        <MudSwitch T="bool" Value="_failuresOnly" ValueChanged="OnFailuresOnly" Color="Color.Error" Label="Only with failures" />
+    </MudStack>
+</MudPaper>
+
+<MudDataGrid T="ReportListItem" @ref="_grid" ServerData="LoadAsync" MultiSelection="true" SelectOnRowClick="false"
+             @bind-SelectedItems="_selected" Hover="true" Dense="true" RowsPerPage="25" Outlined="true"
+             RowClick="@(e => Nav.NavigateTo($"p/{Slug}/r/{e.Item.Id}"))" RowClass="clickable" Elevation="0">
+    <Columns>
+        <SelectColumn T="ReportListItem" />
+        <TemplateColumn T="ReportListItem" Title="Report">
+            <CellTemplate>
+                <div class="cell-main">@(context.Item.Name ?? context.Item.ToolName)</div>
+                <div class="cell-sub" title="@Format.Utc(context.Item.OccurredAt)">
+                    @Format.Ago(context.Item.OccurredAt) · @context.Item.ToolName@(context.Item.ToolVersion is null ? "" : " " + context.Item.ToolVersion)
+                </div>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="ReportListItem" Title="Branch / build">
+            <CellTemplate>
+                <div class="cell-main">@context.Item.Branch</div>
+                <div class="cell-sub mono">@Format.ShortSha(context.Item.Commit)@(context.Item.BuildNumber is { } n ? $" #{n}" : context.Item.BuildName is { } bn ? $" {bn}" : "")</div>
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="ReportListItem" Title="Result" HeaderStyle="min-width:260px">
+            <CellTemplate>
+                <SummaryBar Summary="context.Item.Summary" />
+                <SummaryCounts Summary="context.Item.Summary" />
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="ReportListItem" Title="Duration">
+            <CellTemplate>@Format.Duration(context.Item.Summary.Duration)</CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="ReportListItem" Title="Source">
+            <CellTemplate>
+                <span class="tag source-@context.Item.Source.ToString().ToLowerInvariant()">@context.Item.Source.ToString().ToLowerInvariant()</span>
+                @foreach (var l in context.Item.Labels)
+                {
+                    <span class="tag">@l</span>
+                }
+                @if (context.Item.WarningCount > 0)
+                {
+                    <MudTooltip Text="@($"{context.Item.WarningCount} schema warnings")">
+                        <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" Color="Color.Warning" />
+                    </MudTooltip>
+                }
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn T="ReportListItem" Title="" CellStyle="text-align:right;white-space:nowrap">
+            <CellTemplate>
+                <span @onclick:stopPropagation="true">
+                    <MudIconButton Icon="@Icons.Material.Filled.Download" Size="Size.Small" Href="@($"api/v1/reports/{context.Item.Id}/ctrf")"
+                                   Target="_blank" aria-label="Download CTRF" />
+                    <AuthorizeView Policy="@Policies.ReportsDelete" Context="auth">
+                        <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small" aria-label="Delete"
+                                       OnClick="() => DeleteAsync(context.Item)" />
+                    </AuthorizeView>
+                </span>
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent>
+        <MudText Class="pa-4 muted">No reports match.</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudDataGridPager T="ReportListItem" PageSizeOptions="new[] { 25, 50, 100 }" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+
+    private ProjectDto? _project;
+    private bool _notFound;
+    private MudDataGrid<ReportListItem>? _grid;
+    private HashSet<ReportListItem> _selected = [];
+    private List<string> _branches = [];
+    private string? _search, _branch, _label;
+    private bool _failuresOnly;
+    private List<BreadcrumbItem> _crumbs = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Slug = Slug.ToLowerInvariant();
+        _project = await Services.Run<ProjectService, ProjectDto?>(s => s.GetAsync(Slug));
+        _notFound = _project is null;
+        if (_project is null) return;
+        _branches = await Services.Run<ReportQueryService, List<string>>(s => s.ListBranchesAsync(Slug));
+        _crumbs = [new("Projects", ""), new(_project.Name, null, disabled: true)];
+    }
+
+    private async Task<GridData<ReportListItem>> LoadAsync(GridState<ReportListItem> state, CancellationToken ct)
+    {
+        var filter = new ReportFilter { Search = _search, Branch = _branch, Label = _label, HasFailures = _failuresOnly ? true : null };
+        var page = await Services.Run<ReportQueryService, Page<ReportListItem>>(s =>
+            s.ListAsync(Slug, filter, state.PageSize, skip: state.Page * state.PageSize, includeTotal: true, ct: ct));
+        return new GridData<ReportListItem> { Items = page.Items, TotalItems = page.Total ?? page.Items.Count };
+    }
+
+    private Task Reload() => _grid?.ReloadServerData() ?? Task.CompletedTask;
+    private Task OnSearch(string v) { _search = v; return Reload(); }
+    private Task OnBranch(string v) { _branch = v; return Reload(); }
+    private Task OnLabel(string v) { _label = v; return Reload(); }
+    private Task OnFailuresOnly(bool v) { _failuresOnly = v; return Reload(); }
+
+    private void MergeSelected() =>
+        Nav.NavigateTo($"p/{Slug}/merge?ids={string.Join(",", _selected.Select(r => r.Id))}");
+
+    private async Task DeleteAsync(ReportListItem report)
+    {
+        var ok = await Dialogs.ShowMessageBoxAsync("Delete report?",
+            $"This permanently deletes the report from {Format.Utc(report.OccurredAt)} and its stored CTRF file. Merged reports built from it keep their own copy.",
+            yesText: "Delete", cancelText: "Cancel");
+        if (ok != true) return;
+        await Services.Run<ReportQueryService, bool>(s => s.DeleteAsync(report.Id));
+        _selected.Remove(report);
+        Snackbar.Add("Report deleted", Severity.Success);
+        await Reload();
+    }
+}

@@ -1,0 +1,209 @@
+@page "/upload"
+@page "/p/{Slug}/upload"
+@attribute [Authorize(Policy = Policies.ReportsWrite)]
+@inject AppServices Services
+@inject NavigationManager Nav
+@inject UploadLimits Limits
+@inject ISnackbar Snackbar
+
+<PageTitle>Upload · CTRF Report Hub</PageTitle>
+
+<div class="page-head">
+    <div>
+        <MudText Typo="Typo.h4" Class="title">Upload reports</MudText>
+        <MudText Typo="Typo.body2" Class="muted">Drop one or more CTRF JSON files. Each file is validated and stored as its own report.</MudText>
+    </div>
+</div>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="7">
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudAutocomplete T="string" @bind-Value="_project" Label="Project" SearchFunc="SearchProjects" CoerceValue="true"
+                             HelperText="Pick a project or type a new slug to create it" Variant="Variant.Outlined" Class="mb-3"
+                             ResetValueOnEmptyText="false" />
+            <MudTextField @bind-Value="_labels" Label="Labels" Placeholder="nightly, smoke" HelperText="Comma separated, optional"
+                          Variant="Variant.Outlined" Class="mb-3" />
+
+            <div class="dropzone @(_dragging ? "dragging" : "")">
+                <InputFile OnChange="OnFilesSelected" multiple accept=".json,application/json"
+                           @ondragenter="() => _dragging = true" @ondragleave="() => _dragging = false" @ondrop="() => _dragging = false" />
+                <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Size="Size.Large" />
+                <MudText>Drop CTRF JSON files here, or click to choose</MudText>
+                <MudText Typo="Typo.caption" Class="muted">Up to @Format.Bytes(Limits.MaxBytes) per file</MudText>
+            </div>
+
+            @if (_files.Count > 0)
+            {
+                <MudList T="string" Dense="true" Class="mt-2">
+                    @foreach (var f in _files)
+                    {
+                        <MudListItem T="string" Icon="@Icons.Material.Filled.Description">
+                            @f.Name <span class="muted small">(@Format.Bytes(f.Size))</span>
+                        </MudListItem>
+                    }
+                </MudList>
+            }
+
+            <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="3" Class="mt-2">
+                <MudSwitch @bind-Value="_merge" Label="Also merge the uploaded files into one report" Disabled="@(_files.Count < 2)" Color="Color.Primary" />
+                @if (_merge && _files.Count >= 2)
+                {
+                    <MudSelect @bind-Value="_strategy" Label="Strategy" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px">
+                        <MudSelectItem Value="MergeStrategy.Combine">Combine (shards)</MudSelectItem>
+                        <MudSelectItem Value="MergeStrategy.Rerun">Rerun (latest wins)</MudSelectItem>
+                    </MudSelect>
+                }
+            </MudStack>
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" OnClick="UploadAsync"
+                       Disabled="@(_busy || _files.Count == 0 || string.IsNullOrWhiteSpace(_project))" StartIcon="@Icons.Material.Filled.UploadFile">
+                @(_busy ? "Uploading…" : $"Upload {_files.Count} file{(_files.Count == 1 ? "" : "s")}")
+            </MudButton>
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="5">
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.subtitle2" Class="mb-2">From CI</MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">Send the file straight from your pipeline. Identical re-uploads return the existing report, so retries are safe.</MudText>
+            <pre class="code small">curl -fsS -X POST \
+  "@(Nav.BaseUri)api/v1/projects/@(string.IsNullOrWhiteSpace(_project) ? "my-app" : _project)/reports?label=ci" \
+  -H "Content-Type: application/json" \
+  -H "Content-Encoding: gzip" \
+  --data-binary @@&lt;(gzip -c ctrf/ctrf-report.json)</pre>
+            <MudText Typo="Typo.caption" Class="muted">No login is required yet. You can already send <code>Authorization: Bearer …</code>; it is ignored until tokens are switched on.</MudText>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@if (_results.Count > 0)
+{
+    <MudText Typo="Typo.h6" Class="mt-6 mb-2">Results</MudText>
+    @foreach (var r in _results)
+    {
+        <MudAlert Severity="@(r.Status switch { IngestStatus.Created => Severity.Success, IngestStatus.Existing => Severity.Info, _ => Severity.Error })"
+                  Variant="Variant.Outlined" Class="mb-2">
+            <b>@r.FileName</b>:
+            @switch (r.Status)
+            {
+                case IngestStatus.Created:
+                    <span>stored, @r.Report!.Summary.Tests tests, @r.Report.Summary.Failed failed. </span>
+                    <MudLink Href="@($"p/{r.Report.ProjectSlug}/r/{r.Report.Id}")">Open report</MudLink>
+                    break;
+                case IngestStatus.Existing:
+                    <span>already uploaded. </span>
+                    <MudLink Href="@($"p/{r.Report!.ProjectSlug}/r/{r.Report.Id}")">Open existing report</MudLink>
+                    break;
+                default:
+                    <span>not accepted.</span>
+                    break;
+            }
+            @if (r.Errors.Count > 0 || r.Warnings.Count > 0)
+            {
+                <ul class="warnings mt-1">
+                    @foreach (var e in r.Errors.Take(20)) { <li><code>@(e.Path.Length == 0 ? "/" : e.Path)</code> @e.Message</li> }
+                    @foreach (var w in r.Warnings.Take(10)) { <li class="muted"><code>@(w.Path.Length == 0 ? "/" : w.Path)</code> @w.Message</li> }
+                    @if (r.Warnings.Count > 10) { <li class="muted">… and @(r.Warnings.Count - 10) more warnings</li> }
+                </ul>
+            }
+        </MudAlert>
+    }
+    @if (_merged is not null)
+    {
+        <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mb-2">
+            Merged report created with @_merged.Summary.Tests tests.
+            <MudLink Href="@($"p/{_merged.ProjectSlug}/r/{_merged.Id}")" Color="Color.Inherit" Underline="Underline.Always">Open merged report</MudLink>
+        </MudAlert>
+    }
+}
+
+@code {
+    [Parameter] public string? Slug { get; set; }
+
+    private string? _project;
+    private string? _labels;
+    private bool _merge;
+    private MergeStrategy _strategy = MergeStrategy.Combine;
+    private bool _busy, _dragging;
+    private List<IBrowserFile> _files = [];
+    private List<string> _projectSlugs = [];
+    private readonly List<FileResult> _results = [];
+    private ReportListItem? _merged;
+
+    private sealed record FileResult(string FileName, IngestStatus Status, ReportListItem? Report,
+        IReadOnlyList<ValidationIssue> Errors, IReadOnlyList<ValidationIssue> Warnings);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _project = Slug;
+        var projects = await Services.Run<ProjectService, IReadOnlyList<ProjectDto>>(s => s.ListAsync());
+        _projectSlugs = projects.Select(p => p.Slug).ToList();
+        if (_project is null && _projectSlugs.Count == 1) _project = _projectSlugs[0];
+    }
+
+    private Task<IEnumerable<string>> SearchProjects(string? text, CancellationToken _) =>
+        Task.FromResult(string.IsNullOrWhiteSpace(text)
+            ? _projectSlugs.AsEnumerable()
+            : _projectSlugs.Where(s => s.Contains(text, StringComparison.OrdinalIgnoreCase)));
+
+    private void OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        _files = e.GetMultipleFiles(200).ToList();
+        _results.Clear();
+        _merged = null;
+        if (_files.Count < 2) _merge = false;
+    }
+
+    private async Task UploadAsync()
+    {
+        var slug = _project?.Trim().ToLowerInvariant() ?? "";
+        if (!ProjectService.IsValidSlug(slug))
+        {
+            Snackbar.Add("Project slug: lowercase letters, digits, '.', '_' or '-'.", Severity.Warning);
+            return;
+        }
+
+        _busy = true;
+        _results.Clear();
+        _merged = null;
+        var labels = (_labels ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var stored = new List<Guid>();
+        try
+        {
+            foreach (var file in _files)
+            {
+                if (file.Size > Limits.MaxBytes)
+                {
+                    _results.Add(new(file.Name, IngestStatus.Invalid, null, [new("", $"File is larger than {Format.Bytes(Limits.MaxBytes)}.")], []));
+                    continue;
+                }
+
+                using var ms = new MemoryStream();
+                await using (var stream = file.OpenReadStream(Limits.MaxBytes))
+                    await stream.CopyToAsync(ms);
+                var outcome = await Services.Run<ReportIngestionService, IngestOutcome>(s => s.IngestAsync(slug, ms.ToArray(),
+                    new IngestOptions { FileName = file.Name, Labels = labels, Source = ReportSource.Upload }));
+                if (outcome.Report is { } r) stored.Add(r.Id);
+                _results.Add(new(file.Name, outcome.Status, outcome.Report, outcome.Errors, outcome.Warnings));
+                StateHasChanged();
+            }
+
+            if (_merge && stored.Distinct().Count() >= 2)
+            {
+                var merged = await Services.Run<MergeService, MergeOutcome>(s =>
+                    s.MergeAsync(slug, new MergeRequest(stored.Distinct().ToList(), _strategy, Labels: labels), store: true));
+                _merged = merged.Report;
+            }
+
+            if (!_projectSlugs.Contains(slug)) _projectSlugs.Add(slug);
+        }
+        catch (Exception ex) when (ex is ServiceException or IOException)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

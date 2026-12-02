@@ -1,0 +1,13 @@
+<div class="counts">
+    <span class="count"><b>@Summary.Tests</b> tests</span>
+    <span class="count passed"><b>@Summary.Passed</b> passed</span>
+    <span class="count failed"><b>@Summary.Failed</b> failed</span>
+    @if (Summary.Skipped > 0) { <span class="count skipped"><b>@Summary.Skipped</b> skipped</span> }
+    @if (Summary.Pending > 0) { <span class="count pending"><b>@Summary.Pending</b> pending</span> }
+    @if (Summary.Other > 0) { <span class="count other"><b>@Summary.Other</b> other</span> }
+    @if (Summary.Flaky > 0) { <span class="count flaky"><b>@Summary.Flaky</b> flaky</span> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SummaryDto Summary { get; set; } = default!;
+}

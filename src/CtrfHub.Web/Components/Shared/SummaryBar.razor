@@ -1,0 +1,25 @@
+@* Stacked bar of test outcomes. *@
+<div class="summary-bar @(Large ? "large" : "")" title="@Title">
+    @if (Summary.Tests == 0)
+    {
+        <div class="seg empty" style="width:100%"></div>
+    }
+    else
+    {
+        <div class="seg passed" style="width:@Pct(Summary.Passed)"></div>
+        <div class="seg failed" style="width:@Pct(Summary.Failed)"></div>
+        <div class="seg skipped" style="width:@Pct(Summary.Skipped)"></div>
+        <div class="seg pending" style="width:@Pct(Summary.Pending)"></div>
+        <div class="seg other" style="width:@Pct(Summary.Other)"></div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SummaryDto Summary { get; set; } = default!;
+    [Parameter] public bool Large { get; set; }
+
+    private string Pct(int n) => $"{(100.0 * n / Summary.Tests).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}%";
+
+    private string Title =>
+        $"{Summary.Passed} passed, {Summary.Failed} failed, {Summary.Skipped} skipped, {Summary.Pending} pending, {Summary.Other} other";
+}
