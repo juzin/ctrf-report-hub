@@ -48,7 +48,7 @@
         _name = _project.Name;
         _strict = _project.StrictValidation;
         _retention = _project.RetentionDays;
-        _crumbs = [new("Projects", ""), new(_project.Name, $"p/{Slug}"), new("Settings", null, disabled: true)];
+        _crumbs = [new("Projects", "./"), new(_project.Name, $"p/{Slug}"), new("Settings", null, disabled: true)];
     }
 
     private async Task SaveAsync()

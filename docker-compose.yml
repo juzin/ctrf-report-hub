@@ -5,6 +5,7 @@ name: ctrf-hub
 
 services:
   app:
+    container_name: ctrf-hub-app
     build: .
     image: ctrf-hub:local
     restart: unless-stopped
@@ -24,6 +25,7 @@ services:
       - blobs:/data
 
   postgres:
+    container_name: ctrf-hub-postgres
     image: postgres:17
     restart: unless-stopped
     environment:

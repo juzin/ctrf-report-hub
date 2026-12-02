@@ -110,7 +110,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        _crumbs = [new("Projects", ""), new(Slug, $"p/{Slug}"), new("Merge", null, disabled: true)];
+        _crumbs = [new("Projects", "./"), new(Slug, $"p/{Slug}"), new("Merge", null, disabled: true)];
         var ids = (Ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).Distinct().ToList();
         _reports = [];

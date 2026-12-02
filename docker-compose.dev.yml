@@ -4,6 +4,7 @@ name: ctrf-hub-dev
 
 services:
   postgres:
+    container_name: ctrf-hub-dev-postgres
     image: postgres:17
     environment:
       POSTGRES_DB: ctrfhub
