@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CtrfHub.Core/CtrfHub.Core.csproj" />
+    <Project Path="src/CtrfHub.Infrastructure/CtrfHub.Infrastructure.csproj" />
+    <Project Path="src/CtrfHub.Web/CtrfHub.Web.csproj" />
+    <Project Path="src/CtrfHub.Api/CtrfHub.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CtrfHub.Api.Tests/CtrfHub.Api.Tests.csproj" />
+    <Project Path="tests/CtrfHub.Core.Tests/CtrfHub.Core.Tests.csproj" />
+  </Folder>
+</Solution>
