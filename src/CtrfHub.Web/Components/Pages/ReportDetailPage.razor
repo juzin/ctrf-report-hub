@@ -235,7 +235,7 @@
         _detail = await Services.Run<ReportQueryService, ReportDetail?>(s => s.GetAsync(Id));
         _loading = false;
         if (_detail is not null)
-            _crumbs = [new("Projects", ""), new(_detail.Report.ProjectSlug, $"p/{_detail.Report.ProjectSlug}"), new(Title, null, disabled: true)];
+            _crumbs = [new("Projects", "./"), new(_detail.Report.ProjectSlug, $"p/{_detail.Report.ProjectSlug}"), new(Title, null, disabled: true)];
         if (_grid is not null) await _grid.ReloadServerData();
     }
 

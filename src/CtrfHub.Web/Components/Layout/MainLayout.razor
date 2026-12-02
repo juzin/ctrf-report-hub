@@ -7,11 +7,11 @@
 
 <MudLayout>
     <MudAppBar Elevation="0" Dense="true" Class="app-bar">
-        <MudLink Href="" Underline="Underline.None" Color="Color.Inherit" Class="brand">
+        <MudLink Href="./" Underline="Underline.None" Color="Color.Inherit" Class="brand">
             <span class="brand-mark"></span> CTRF Report Hub
         </MudLink>
         <MudSpacer />
-        <MudButton Href="" Variant="Variant.Text" Color="Color.Inherit">Projects</MudButton>
+        <MudButton Href="./" Variant="Variant.Text" Color="Color.Inherit">Projects</MudButton>
         <AuthorizeView Policy="@Policies.ReportsWrite">
             <MudButton Href="upload" Variant="Variant.Text" Color="Color.Inherit" StartIcon="@Icons.Material.Filled.UploadFile">Upload</MudButton>
         </AuthorizeView>
