@@ -56,9 +56,9 @@ CodeCoverage/
 TestResult.xml
 nunit-*.xml
 
-# Local blob storage
-data/
-**/data/blobs/
+# Local blob storage (anchored: must not match src/CtrfHub.Infrastructure/Data on case-insensitive file systems)
+/data/
+/src/CtrfHub.Api/data/
 
 # JetBrains Rider / IntelliJ
 .idea/
