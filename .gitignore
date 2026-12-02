@@ -55,3 +55,10 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Local blob storage
+data/
+**/data/blobs/
+
+# JetBrains Rider / IntelliJ
+.idea/

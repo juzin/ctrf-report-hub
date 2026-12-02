@@ -1,0 +1,43 @@
+# Self-hosted CTRF Report Hub: the app and PostgreSQL.
+#   docker compose up -d --build
+# Then open http://localhost:8080 (put your own reverse proxy with TLS in front for real use).
+name: ctrf-hub
+
+services:
+  app:
+    build: .
+    image: ctrf-hub:local
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://ctrfhub:${POSTGRES_PASSWORD:-ctrfhub}@postgres:5432/ctrfhub
+      BLOB_STORE: fs
+      BLOB_PATH: /data/blobs
+      AUTH_MODE: none
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+      # PATH_BASE: /ctrf   # when served under a sub-path by the reverse proxy
+    ports:
+      - "${CTRF_HUB_PORT:-8080}:8080"
+    volumes:
+      - blobs:/data
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ctrfhub
+      POSTGRES_USER: ctrfhub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ctrfhub}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ctrfhub -d ctrfhub"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  blobs:
