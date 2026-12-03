@@ -22,7 +22,7 @@ body { font-family: Inter, system-ui, sans-serif; }
 .muted { color: var(--c-muted); }
 
 .app-bar .brand { color: inherit; font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 10px; letter-spacing: -0.01em; }
-.brand-mark { width: 18px; height: 18px; border-radius: 4px; background: linear-gradient(90deg, #22c55e 0 66%, #ef4444 66% 100%); display: inline-block; }
+.brand-mark { width: 22px; height: 22px; display: block; }
 
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
 .page-head .title { font-weight: 700; letter-spacing: -0.02em; }
