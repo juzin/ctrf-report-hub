@@ -100,3 +100,9 @@ ol.steps li { margin: 2px 0; }
 .merge-input:last-child { border-bottom: 0; }
 .empty pre { max-width: 760px; }
 pre.code.small { white-space: pre; word-break: normal; }
+
+.view-toggle { align-self: flex-end; height: 36.5px; }
+.view-toggle .mud-toggle-item { height: 100%; min-width: 40px; }
+.project-list { overflow-x: auto; }
+.project-list th.num, .project-list td.num { text-align: right; white-space: nowrap; }
+.project-list .result-col { min-width: 220px; width: 30%; }
