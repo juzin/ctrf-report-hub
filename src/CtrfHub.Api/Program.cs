@@ -76,9 +76,18 @@ api.MapReportEndpoints();
 api.MapToolEndpoints();
 
 app.MapOpenApi("/api/{documentName}/openapi.json").AllowAnonymous();
-app.MapScalarApiReference("/api/docs", o => o
-    .WithTitle("CTRF Report Hub API")
-    .WithOpenApiRoutePattern("/api/{documentName}/openapi.json")).AllowAnonymous();
+app.MapScalarApiReference("/api/docs", o =>
+{
+    o.WithTitle("CTRF Report Hub API")
+        .WithOpenApiRoutePattern("/api/{documentName}/openapi.json");
+    // Self-hosted docs: no Scalar toolbar (Share, Generate SDK, Deploy), AI chat, hosted client, telemetry or "Powered by" link.
+    o.ShowDeveloperTools = DeveloperToolsVisibility.Never;
+    o.Agent = new ScalarAgentOptions { Disabled = true };
+    o.Telemetry = false;
+    o.DotNetFlag = false;
+    o.HideClientButton = true; // "Open API Client" opens client.scalar.com
+    o.CustomCss = "a[href^='https://scalar.com'] { display: none !important; }";
+}).AllowAnonymous();
 app.MapHealthChecks("/healthz").AllowAnonymous();
 
 app.MapStaticAssets();
