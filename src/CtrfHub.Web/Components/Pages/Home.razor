@@ -35,7 +35,8 @@
             <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="3">
                 <MudTextField @bind-Value="_newSlug" Label="Slug" Required="true" Placeholder="web-app"
                               HelperText="Used in URLs and the upload API" Validation="@(new Func<string, string?>(ValidateSlug))" Style="min-width:220px" />
-                <MudTextField @bind-Value="_newName" Label="Display name" Placeholder="Web app" Style="min-width:220px" />
+                <MudTextField @bind-Value="_newName" Label="Display name" Placeholder="Web app"
+                              HelperText="Shown in the UI; defaults to the slug" Style="min-width:220px" />
                 <MudCheckBox @bind-Value="_newStrict" Label="Strict validation" />
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync">Create</MudButton>
             </MudStack>
